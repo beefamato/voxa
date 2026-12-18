@@ -14,6 +14,9 @@ function mk(id) {
 }
 const noop = async () => true;
 const desktop = {
+  encrypt:key=>inv('key.encrypt',key),
+  decrypt:value=>inv('key.decrypt',value),
+  groq:(...args)=>inv('groq',...args),
   recording: phase => ipc.send('recording', phase),
   fs: { readFile: (p, e) => inv('fs.readFile', p, e), writeFile: (p, d, e) => inv('fs.writeFile', p, d, e), stat: p => inv('fs.stat', p), mkdir: (p, o) => inv('fs.mkdir', p, o), rm: (p, o) => inv('fs.rm', p, o) },
   childProcess: {
