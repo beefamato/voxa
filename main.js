@@ -5,18 +5,25 @@ let win, tray, quitting = false;
 const procs = new Map(); let pid = 0;
 
 function show() { if (!win) return; win.show(); win.focus(); }
+app.on('activate', show);
+ipcMain.on('recording', (_, phase) => {
+  if (tray && process.platform === 'darwin') tray.setTitle(phase === 'rec' ? '● REC' : phase === 'busy' ? '…' : '');
+});
 app.on('second-instance', show);
 
 app.whenReady().then(() => {
   win = new BrowserWindow({
     width: 1040, height: 720, minWidth: 380, minHeight: 560, title: 'Voxa', autoHideMenuBar: true,
     icon: path.join(__dirname, 'tray.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: false, nodeIntegration: false, sandbox: false }
+    webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, 'preload.js'), contextIsolation: false, nodeIntegration: false, sandbox: false }
   });
   win.setMenu(null);
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({action:'deny'}));
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray.png')));
+  const image = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
+  tray = new Tray(process.platform === 'darwin' ? image.resize({width:18}) : image);
   tray.setToolTip('Voxa — hold your talk key to dictate');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Voxa', click: show },
@@ -45,6 +52,7 @@ ipcMain.handle('exec', (_, cmd, o) => new Promise(res => {
 }));
 ipcMain.handle('spawn', (e, cmd, args) => {
   const id = ++pid, wc = e.sender;
+  if (cmd === 'mac-talk-key') cmd = path.join(app.isPackaged ? process.resourcesPath : __dirname, 'hotkey');
   const p = cp.spawn(cmd, args || [], { windowsHide: true });
   procs.set(id, p);
   const send = (ch, v) => { if (!wc.isDestroyed()) wc.send('proc', id, ch, v); };
