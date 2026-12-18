@@ -1,3 +1,19 @@
+# Voxa for Apple silicon
+
+Open Voxa, choose Settings, and paste a [Groq API key](https://console.groq.com/keys) into the password field. Click outside it to save.
+
+1. In System Settings → Privacy & Security, allow Voxa under Accessibility for pasting. If Right Command is unavailable, enable Input Monitoring for Voxa and restart it.
+2. Hold **Right Command** until the menu bar shows REC. Allow Microphone access on first use. Release and try again after approving permissions.
+3. Dictate in a text field and release to paste. Allow Automation access to System Events when prompted. Use Left Command for shortcuts. Double-tap Right Command to lock recording and tap again to stop, or disable hands-free mode in Settings.
+
+Groq receives your audio and vocabulary hints. AI cleanup sends text, and Command Mode can send the selected text. The Mac build encrypts the saved key with Electron safeStorage. History and paste text remain readable in ~/.voxa. Pasting replaces the clipboard.
+
+## Build on an Apple silicon Mac
+
+Install Node.js and Xcode Command Line Tools. Run `npm install`, `npm test`, then `npm run dist:mac`. Extract dist/Voxa-Mac.zip and move Voxa.app to Applications. This personal build is ad hoc signed and has no Apple notarization. Recheck permissions after updates. Use `npm run start:mac` for development.
+
+## Original Windows instructions
+
 # Voxa: free voice dictation for Windows
 
 **Hold a key. Speak. Let go.** Clean text lands wherever your cursor is.
