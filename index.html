@@ -215,19 +215,20 @@ code{font-size:13px;background:var(--plane);padding:2px 6px;border-radius:6px;ov
     <h2 style="border:0;margin-top:0;padding-top:0">Speech engine</h2>
     <label class="f">Engine<select id="engine">
       <option value="groq">Cloud Whisper via Groq (fast, needs free API key)</option>
-      <option value="local">Local Whisper (private, runs on your PC)</option>
+      <option value="local">Local Whisper (runs on this computer)</option>
       <option value="builtin">Claude built-in dictation (in Claude's window only)</option>
     </select></label>
     <label class="f">Groq API key<small>Free at console.groq.com → API Keys. Stored only in your Voxa folder.</small><input id="groqKey" type="password" autocomplete="off" placeholder="gsk_…"></label>
     <label class="f" style="grid-column:1/-1">Local command<small>Any command that prints the transcript. <code>{file}</code> is replaced by the recording (16 kHz WAV).</small><input id="localCmd"></label>
     <label class="f">Language<select id="lang"><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="pt">Portuguese</option><option value="ko">Korean</option><option value="ja">Japanese</option><option value="zh">Chinese</option><option value="auto">Auto-detect</option></select></label>
     <h2>Behaviour</h2>
-    <label class="f">Talk key<small>Click the box, then press and hold the key you want (or a combo like Ctrl + Alt) and let go. Hold it to talk, release to paste at your cursor. A normal key like [ or F9 won't type while Voxa is running.</small><button type="button" id="keyCap" style="text-align:left"></button></label>
+    <label class="f">Talk key<small>Click the box, then press and hold the key you want (or a combo like Ctrl + Alt) and let go. Hold it to talk, release to paste at your cursor. A normal key like [ or F9 won't type while Voxa is running.</small><button type="button" id="keyCap" style="text-align:left"></button><select hidden id="macKey" aria-label="Talk key"></select></label>
     <label class="f">Microphone<small>Which mic Voxa listens to when you hold the key. Plugged one in? Press Refresh microphones below.</small><select id="micSel"><option value="">System default</option></select></label>
     <div>
       <label class="tog"><input type="checkbox" id="hands">Hands-free: double-tap the talk key to lock recording on, tap once to stop</label>
       <label class="tog"><input type="checkbox" id="autoPaste">Paste into the active app</label>
-      <label class="tog"><input type="checkbox" id="aiClean">AI clean-up with Claude</label>
+      <label class="tog"><input type="checkbox" id="aiClean">AI cleanup with Groq</label>
+      <label class="tog" style="display:none" id="indicatorRow"><input type="checkbox" id="indicator">Show floating recording indicator</label>
       <label class="tog"><input type="checkbox" id="notify">Notify when text is pasted</label>
     </div>
     <h2>Usage</h2>
@@ -239,7 +240,7 @@ code{font-size:13px;background:var(--plane);padding:2px 6px;border-radius:6px;ov
     </div>
     <h2>Desktop access</h2>
     <div class="perm" id="perms"></div>
-    <div class="btnrow"><button id="permBtn">Grant access</button><button id="manageBtn">Manage permissions</button><button id="openDir">Open Voxa folder</button><button id="micRef">Refresh microphones</button><button id="testPaste">Test paste in 3s</button></div>
+    <div class="btnrow"><button id="permBtn">Grant access</button><button id="manageBtn">Manage permissions</button><button id="openDir">Open Voxa folder</button><button id="micRef">Refresh microphones</button><button hidden id="testAI" title="Send sample text to Groq for cleanup, lists and commands">Test Groq with sample text</button><button id="testPaste">Test paste in 3s</button></div>
     <p class="mute small" style="grid-column:1/-1" id="dirLbl"></p>
     <h2>Diagnostics</h2><pre id="dbg" class="mute small" style="grid-column:1/-1;white-space:pre-wrap;margin:0">Nothing logged yet.</pre>
   </div>
@@ -265,11 +266,11 @@ let st={cfg:{engine:'groq',groqKey:'',localCmd:'whisper-cli -m "%USERPROFILE%\\w
 let phase='idle',t0=0,rec=null,liveTxt='',finals='';
 
 /* ---------- storage ---------- */
-let saveT;
+let saveT,keyLocked=false;
 function save(){clearTimeout(saveT);saveT=setTimeout(async()=>{let j;
  if(plat==='darwin'){
   const cfg={...st.cfg};
-  try{cfg.encryptedKey=cfg.groqKey?await D.encrypt(cfg.groqKey):''}
+  try{if(cfg.groqKey){cfg.encryptedKey=await D.encrypt(cfg.groqKey);keyLocked=false}else if(!keyLocked)cfg.encryptedKey=''}
   catch{return toast('Unable to encrypt settings. Check Keychain access.')}
   delete cfg.groqKey;
   j=JSON.stringify({...st,cfg})
@@ -281,7 +282,7 @@ async function load(){let j=null;
  if(!j){try{j=localStorage.getItem('voxa')}catch{}}
  if(j){try{const o=JSON.parse(j);
  if(plat==='darwin'&&o.cfg?.encryptedKey){
-  try{o.cfg.groqKey=await D.decrypt(o.cfg.encryptedKey)}catch{toast('Re-enter your Groq key in Settings.')}
+  try{o.cfg.groqKey=await D.decrypt(o.cfg.encryptedKey)}catch{keyLocked=true;toast('Re-enter your Groq key in Settings.')}
  }
  st={...st,...o,cfg:{...st.cfg,...o.cfg}}}catch{}}}
 
@@ -323,6 +324,22 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-dx]'),b=e.
 $('#dictAdd').onsubmit=e=>{e.preventDefault();st.dict.unshift({from:$('#dFrom').value.trim(),to:$('#dTo').value.trim()});$('#dFrom').value=$('#dTo').value='';save();renderRows()};
 $('#snipAdd').onsubmit=e=>{e.preventDefault();st.snips.unshift({trigger:$('#sTrig').value.trim(),text:$('#sText').value});$('#sTrig').value=$('#sText').value='';save();renderRows()};
 function bindSettings(){const c=st.cfg;
+ if(plat==='darwin'){
+  $('#engine option[value=builtin]')?.remove();
+  $('#indicatorRow').style.display='flex';
+  $('#indicator').checked=c.showIndicator!==false;
+  $('#indicator').onchange=()=>{c.showIndicator=$('#indicator').checked;save();flag(phase)};
+  $('#testAI').hidden=false;
+  $('#groqKey').parentElement.querySelector('small').textContent='Create a key at console.groq.com/keys. Voxa encrypts it using macOS Keychain.';
+  const showEngine=()=>{
+   $('#groqKey').parentElement.style.display=c.engine==='groq'?'':'none';
+   $('#localCmd').parentElement.style.display=c.engine==='local'?'':'none';
+   $('#aiClean').disabled=c.engine!=='groq';
+   $('#testAI').hidden=c.engine!=='groq'
+  };
+  $('#engine').addEventListener('change',()=>queueMicrotask(showEngine));
+  showEngine()
+ }
  for(const k of ['engine','groqKey','localCmd','lang','wake'])$('#'+k).value=c[k];
  $('#customTxt').value=c.custom;$('#autoPaste').checked=c.autoPaste;$('#aiClean').checked=c.aiClean;$('#notify').checked=c.notify;$('#hands').checked=c.hands!==false;$('#wakeEx').textContent=c.wake;
  for(const k of ['engine','groqKey','localCmd','lang','wake'])$('#'+k).onchange=()=>{c[k]=$('#'+k).value.trim();save();$('#wakeEx').textContent=c.wake;status()};
@@ -569,7 +586,7 @@ $tm.Start()
 [System.Windows.Forms.Application]::Run()
 `;
 let overlay=null;
-function flag(v){if(plat==='darwin')D.recording(v);if(full&&dir&&isWin())D.fs.writeFile(dir+'/state.flag',v,'utf8').catch(()=>{})}
+function flag(v){if(plat==='darwin')D.recording(v,st.cfg.showIndicator!==false);if(full&&dir&&isWin())D.fs.writeFile(dir+'/state.flag',v,'utf8').catch(()=>{})}
 async function startOverlay(){if(!full||!isWin())return;try{if(overlay){const o=overlay;overlay=null;await o.kill()}}catch{}
  try{await D.fs.writeFile(dir+'/overlay.ps1',OVERLAY_PS,'utf8');await D.fs.writeFile(dir+'/state.flag','idle','utf8');
   const p=D.childProcess.spawn('powershell',['-NoProfile','-STA','-ExecutionPolicy','Bypass','-File',wp(dir+'/overlay.ps1'),'-Flag',wp(dir+'/state.flag')]);overlay=p;
@@ -578,11 +595,25 @@ async function startOverlay(){if(!full||!isWin())return;try{if(overlay){const o=
 const VK={ControlLeft:0xA2,ControlRight:0xA3,AltLeft:0xA4,AltRight:0xA5,ShiftLeft:0xA0,ShiftRight:0xA1,MetaLeft:0x5B,MetaRight:0x5C,Space:0x20,CapsLock:0x14,Tab:9,Enter:13,NumpadEnter:13,Backspace:8,Delete:0x2E,Insert:0x2D,Home:0x24,End:0x23,PageUp:0x21,PageDown:0x22,ArrowLeft:0x25,ArrowUp:0x26,ArrowRight:0x27,ArrowDown:0x28,ScrollLock:0x91,Pause:0x13,NumLock:0x90,ContextMenu:0x5D,Semicolon:0xBA,Equal:0xBB,Comma:0xBC,Minus:0xBD,Period:0xBE,Slash:0xBF,Backquote:0xC0,BracketLeft:0xDB,Backslash:0xDC,BracketRight:0xDD,Quote:0xDE,NumpadMultiply:0x6A,NumpadAdd:0x6B,NumpadSubtract:0x6D,NumpadDecimal:0x6E,NumpadDivide:0x6F};
 function vkOf(c){if(VK[c])return VK[c];let m;if(m=/^F(\d+)$/.exec(c))return 0x6F+ +m[1];if(m=/^Key([A-Z])$/.exec(c))return m[1].charCodeAt(0);if(m=/^Digit(\d)$/.exec(c))return 0x30+ +m[1];if(m=/^Numpad(\d)$/.exec(c))return 0x60+ +m[1];return 0}
 const KN={BracketLeft:'[',BracketRight:']',Semicolon:';',Quote:"'",Comma:',',Period:'.',Slash:'/',Backslash:'\\',Minus:'-',Equal:'=',Backquote:'`'};
-function keyName(c){if(plat==='darwin'&&c==='MetaRight')return 'Right Command';const m=/^(Control|Alt|Shift|Meta)(Left|Right)$/.exec(c);if(m)return m[2]+' '+(m[1]==='Meta'?'Win':m[1]==='Control'?'Ctrl':m[1]);return KN[c]||c.replace(/^(Key|Digit)/,'')}
-function showKey(){if(plat==='darwin'){
- const b=$('#keyCap');b.disabled=true;b.textContent='Right Command ⌘';
- b.parentElement.querySelector('small').textContent='Hold Right Command to dictate. Release to paste. Use Left Command for keyboard shortcuts.';
- return}const b=$('#keyCap');if(b)b.textContent=st.cfg.holdKeys.map(keyName).join(' + ')}
+const macKeys={MetaRight:'Right Command',AltRight:'Right Option',ControlRight:'Right Control',ShiftRight:'Right Shift',AltLeft:'Left Option',ControlLeft:'Left Control'};
+function keyName(c){if(plat==='darwin'&&Object.hasOwn(macKeys,c))return macKeys[c];const m=/^(Control|Alt|Shift|Meta)(Left|Right)$/.exec(c);if(m)return m[2]+' '+(m[1]==='Meta'?'Win':m[1]==='Control'?'Ctrl':m[1]);return KN[c]||c.replace(/^(Key|Digit)/,'')}
+function showKey(){
+ const b=$('#keyCap');
+ if(plat!=='darwin'){b.textContent=st.cfg.holdKeys.map(keyName).join(' + ');return}
+ b.hidden=true;
+ b.parentElement.querySelector('small').textContent='Hold to dictate and release to paste. Use the opposite side for keyboard shortcuts.';
+ const sel=$('#macKey');
+ sel.hidden=false;
+ sel.innerHTML=Object.entries(macKeys).map(([code,name])=>`<option value="${code}">${name}</option>`).join('');
+ sel.value=st.cfg.macKey||'MetaRight';
+ sel.onchange=()=>{
+  if(phase!=='idle'){sel.value=st.cfg.macKey||'MetaRight';return toast('Finish dictating before changing the talk key.')}
+  st.cfg.macKey=sel.value;
+  const old=watcher;watcher=null;wReady=false;
+  if(old)old.kill().catch(console.warn);
+  macWatcher();save();status()
+ }
+}
 const isModCode=c=>/^(Control|Alt|Shift|Meta)(Left|Right)$/.test(c);
 $('#keyCap').onclick=()=>{const w=watcher;watcher=null;wReady=false;try{w&&w.kill()}catch{}
  const b=$('#keyCap'),down=new Set();b.textContent='Press your key now…';b.focus();let done=false;
@@ -602,10 +633,12 @@ async function refreshMacMics(){
  renderMics()
 }
 function macWatcher(){
- st.cfg.holdKeys=['MetaRight'];
+ const key=Object.hasOwn(macKeys,st.cfg.macKey)?st.cfg.macKey:'MetaRight';
+ st.cfg.holdKeys=[key];
+ const label=macKeys[key];
  refreshMacMics().catch(console.warn);
  if(watcher)return;
- const p=watcher=D.childProcess.spawn('mac-talk-key',[]);
+ const p=watcher=D.childProcess.spawn('mac-talk-key',[key]);
  let timer,owned=false,buffer='',lastTap=-Infinity,locked=false;
  function release(){
   clearTimeout(timer);
@@ -613,26 +646,27 @@ function macWatcher(){
   owned=locked=false
  }
  function event(line){
-  if(line==='ready'){wReady=true;status();log('Right Command listener ready');return}
+  if(watcher!==p)return;
+  if(line==='ready'){wReady=true;status();log(label+' listener ready');return}
   if(line==='down'){
-   log('Right Command down');
-   if(locked){release();lastTap=-Infinity;return}
+   log(label+' down');
+   if(locked&&phase==='rec'){release();lastTap=-Infinity;return}
    if(phase!=='idle')return;
    const now=performance.now();
    locked=st.cfg.hands&&now-lastTap<330;
    lastTap=now;
    timer=setTimeout(()=>{
     lastTap=-Infinity;
-    if(phase!=='idle')return;
+    if(watcher!==p||phase!=='idle')return;
     owned=true;start()
    },locked?0:180)
-  }else if(line==='up'){log('Right Command up');if(!locked)release()}
+  }else if(line==='up'){log(label+' up');if(!locked)release()}
  }
  p.stdout.on('data',chunk=>{
   const lines=(buffer+chunk).split('\n');buffer=lines.pop();
   lines.forEach(event)
  });
- const failed=()=>{release();watcher=null;wReady=false;status();toast('Right Command listener stopped. Restart Voxa.')};
+ const failed=()=>{if(watcher!==p)return;release();watcher=null;wReady=false;status();toast(label+' listener stopped. Restart Voxa.')};
  p.on('exit',failed);p.on('error',failed)
 }
 async function startWatcher(){if(full&&plat==='darwin')return macWatcher();if(!full||!isWin())return;try{if(watcher)await watcher.kill()}catch{}watcher=null;
@@ -666,8 +700,8 @@ async function nativeMic(){const sp=dir+'/rec.ps1',out=wp(dir+'/native.wav');awa
  return {stop:async()=>{await p.stdin.write('\n');await Promise.race([done,bad]);const bytes=await D.fs.readFile(out);return {bytes,secs:Math.max(0,(bytes.length-44)/32000)}}}}
 async function micStart(){try{return await webMic()}catch(e){if(isWin()&&full){return await nativeMic()}throw e}}
 async function webMic(){const s=await navigator.mediaDevices.getUserMedia({audio:{...(macDevice?{deviceId:{ideal:macDevice}}:{}),channelCount:1,echoCancellation:true,noiseSuppression:true}});
- if(plat==='darwin')refreshMacMics().catch(console.warn);
- const ac=new AudioContext();const src=ac.createMediaStreamSource(s);const sp=ac.createScriptProcessor(4096,1,1);const buf=[];
+ if(plat==='darwin'){refreshMacMics().catch(console.warn);perms()}
+ const ac=new AudioContext();if(ac.state==='suspended')await ac.resume();const src=ac.createMediaStreamSource(s);const sp=ac.createScriptProcessor(4096,1,1);const buf=[];
  sp.onaudioprocess=e=>buf.push(new Float32Array(e.inputBuffer.getChannelData(0)));
  an=ac.createAnalyser();an.fftSize=1024;src.connect(an);src.connect(sp);sp.connect(ac.destination);
  return {stop:async()=>{s.getTracks().forEach(t=>t.stop());sp.disconnect();src.disconnect();const r=ac.sampleRate;await ac.close();an=null;return toWav(buf,r)}}}
@@ -714,6 +748,24 @@ const FILL=/\b(um+|uh+|erm|uhm|you know|i mean|sort of|kind of)\b[,.]?\s*/gi;
 function applyDict(s){for(const d of st.dict){if(!d.from)continue;s=s.replace(new RegExp('\\b'+d.from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','gi'),d.to)}return s}
 function applySnips(s){for(const n of st.snips){if(!n.trigger)continue;const re=new RegExp('\\b'+n.trigger.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b[.!]?','gi');s=s.replace(re,n.text)}return s}
 function basic(s){s=s.replace(FILL,'').replace(/\s+([,.!?])/g,'$1').replace(/\s{2,}/g,' ').trim();if(!s)return s;s=s[0].toUpperCase()+s.slice(1);if(!/[.!?]$/.test(s))s+='.';return s}
+$('#testAI').onclick=async()=>{
+ const button=$('#testAI');
+ if(!engineOk)return toast('Enter a Groq key first.');
+ button.disabled=true;
+ const samples=[
+  ['Correction',MODES[0].p+' '+SMART+' Return only the corrected sentence. Text: Meet on Monday, actually Tuesday.',false,t=>/Tuesday/i.test(t)&&!/Monday/i.test(t)],
+  ['List',SMART+' Return only the numbered list. Text: One apples two oranges three pears.',false,t=>/apples/i.test(t)&&/oranges/i.test(t)&&/pears/i.test(t)&&t.split('\n').length>=3],
+  ['Email',MODES[1].p+' Return just the email. Text: Hi Sam please send the report by Friday thanks.',true,t=>/Friday/i.test(t)&&/report/i.test(t)],
+  ['Command','Apply this instruction to the selected text. Return only the rewritten text. Instruction: Convert to uppercase. Selected text: autumn sky',true,t=>t.includes('AUTUMN SKY')]
+ ];
+ try{
+  for(const [name,prompt,big,check] of samples){
+   button.textContent='Testing '+name.toLowerCase()+'…';
+   try{const result=await groqChat(prompt,big);log('Groq '+name+' '+(result&&check(result)?'passed':'needs review'))}
+   catch(e){log('Groq '+name+' failed · '+e.message)}
+  }
+ }finally{button.disabled=false;button.textContent='Test Groq with sample text'}
+};
 const fails={};
 async function groqChat(prompt,big){const c=st.cfg,model=big?'openai/gpt-oss-120b':'openai/gpt-oss-20b';
  if(c.engine!=='groq'||!full||!/^[A-Za-z0-9_\-]{20,}$/.test(c.groqKey)||(fails[model]||0)>=2)return null;
@@ -747,10 +799,16 @@ async function finish(raw,secs,t1){const c=st.cfg;let out;const tf=performance.n
   else{setState('Polishing…');const instr=c.mode==='custom'?c.custom:m.p;const terms=st.dict.map(d=>d.to).join(', ');
    out=await ai(`${instr}\nSpell these terms exactly: ${terms||'(none)'}.\nKeep any URLs or snippet text exactly as written. ${SMART}\nReturn ONLY the final text with no preamble, quotes or explanation.\nDictated text:\n"""${s}"""`,c.mode==='email'||c.mode==='custom');
    if(out==null)out=basic(s);out=applyDict(out)}out=fixTokens(out)+trail}
- const h={t:Date.now(),raw,out,words:words(out),rw:words(raw),secs,mode:c.mode};st.hist.unshift(h);st.hist=st.hist.slice(0,500);if(c.engine==='groq'){(st.use=st.use||[]).push({t:h.t,secs});st.use.sort((a,b)=>a.t-b.t)}save();renderRecent();
- if(c.autoPaste&&full){setState('Pasting…');const tp=performance.now();const ok=await paste(out);if(ok&&enter&&plat==='darwin')await D.childProcess.exec(`osascript -e 'tell application "System Events" to key code 36'`);else if(ok&&enter&&watcher){try{await watcher.stdin.write('K:enter\n')}catch{}}log('cleanup '+Math.round(tp-tf)+' ms, paste '+Math.round(performance.now()-tp)+' ms'+(t1?', total '+Math.round(performance.now()-t1)+' ms':''));if(c.notify&&ok)D.notification?.show({body:'Pasted '+h.words+' words'}).catch(()=>{})}
- phase='idle';ui();$('#live').textContent=out}
-async function paste(text){if(isWin()){try{const f=dir+'/out.txt';await D.fs.writeFile(f,text,'utf8');
+ let pasted=true;const h={t:Date.now(),raw,out,words:words(out),rw:words(raw),secs,mode:c.mode};st.hist.unshift(h);st.hist=st.hist.slice(0,500);if(c.engine==='groq'){(st.use=st.use||[]).push({t:h.t,secs});st.use.sort((a,b)=>a.t-b.t)}save();renderRecent();
+ if(c.autoPaste&&full){setState('Pasting…');const tp=performance.now();const ok=pasted=await paste(out);if(ok&&enter&&plat==='darwin')await D.childProcess.exec(`osascript -e 'tell application "System Events" to key code 36'`);else if(ok&&enter&&watcher){try{await watcher.stdin.write('K:enter\n')}catch{}}log('cleanup '+Math.round(tp-tf)+' ms, paste '+Math.round(performance.now()-tp)+' ms'+(t1?', total '+Math.round(performance.now()-t1)+' ms':''));if(c.notify&&ok)D.notification?.show({body:'Pasted '+h.words+' words'}).catch(()=>{})}
+ phase='idle';ui();if(pasted)$('#live').textContent=out}
+async function paste(text){
+ if(plat==='darwin'){
+  const message=await D.pasteMac(text);
+  if(message){toast(message);await perms();return false}
+  return true
+ }
+ if(isWin()){try{const f=dir+'/out.txt';await D.fs.writeFile(f,text,'utf8');
  if(watcher){const res=new Promise(r=>{pendingPaste=r;setTimeout(()=>r('timeout'),4000)});await watcher.stdin.write('P:'+wp(f)+'\n');const l=await res;pendingPaste=null;if(l==='pasted'){log('pasted '+text.length+' chars');return true}log('fast paste failed ('+l+'), using fallback')}
  await D.fs.writeFile(dir+'/paste.ps1',PASTE_PS,'utf8');
  const r=await D.childProcess.exec(`powershell -NoProfile -STA -ExecutionPolicy Bypass -File "${wp(dir+'/paste.ps1')}" -F "${wp(f)}"`,{timeout:15000});
@@ -758,7 +816,6 @@ async function paste(text){if(isWin()){try{const f=dir+'/out.txt';await D.fs.wri
  catch(e){toast('Paste failed: '+String(e.message||e).slice(0,160));return false}}return pasteOld(text)}
 async function pasteOld(text){try{const f=dir+'/out.txt';await D.fs.writeFile(f,text,'utf8');let cmd;
  if(isWin())cmd=`powershell -NoProfile -STA -Command "Set-Clipboard -Value ([IO.File]::ReadAllText('${wp(f).replace(/'/g,"''")}'));Add-Type -AssemblyName System.Windows.Forms;Start-Sleep -Milliseconds 80;[System.Windows.Forms.SendKeys]::SendWait('^v')"`;
- else if(plat==='darwin')cmd=`pbcopy < "${f}" && osascript -e 'tell application "System Events" to keystroke "v" using command down'`;
  else cmd=`xclip -selection clipboard < "${f}" && xdotool key ctrl+v`;
  const r=await D.childProcess.exec(cmd,{timeout:10000});if(r.code!==0)throw new Error(r.stderr||'paste failed');return true}
  catch(e){toast('Copied to history, but paste failed: '+(e.message||e).slice(0,140));return false}}
@@ -781,13 +838,20 @@ async function regHotkey(){if(!D?.globalShortcut)return;try{if(regKey)await D.gl
  const ok=await D.globalShortcut.register(st.cfg.hotkey,()=>toggle());regKey=ok?st.cfg.hotkey:'';if(!ok)toast('That hotkey is taken. Try another in Settings.')}catch(e){toast('Hotkey not set: '+e.message)}status()}
 async function perms(){if(!D?.permissions){$('#perms').innerHTML='<span>Desktop app not installed</span>';return}
  const p=await D.permissions.state().catch(()=>({}));full=p['full-access']==='granted';
+ if(plat==='darwin'){
+  $('#permBtn').textContent=p.microphone==='granted'?'Refresh microphone access':'Allow microphone';
+  $('#manageBtn').textContent='Open paste permissions';
+  $('#perms').innerHTML=['microphone','paste'].map(k=>`<span>${k==='paste'?'Accessibility':'Microphone'} · ${esc(p[k]||'unknown')}</span>`).join('');
+  return
+ }
  $('#perms').innerHTML=['full-access'].map(k=>`<span>${esc(k.replace('-',' '))}: ${esc(p[k]||'?')}</span>`).join('')}
-async function grant(){try{await D.permissions.request(['full-access'])}catch(e){toast('Permission request failed: '+e.message)}await boot2()}
+window.addEventListener('focus',()=>{if(plat==='darwin')perms()});
+async function grant(){try{if(plat==='darwin'){await D.permissions.request();await perms();await refreshMacMics();return}await D.permissions.request(['full-access'])}catch(e){toast('Permission request failed: '+e.message)}await boot2()}
 async function boot2(){try{plat=await D.os.platform()}catch{}await perms();
  if(!full&&D?.permissions){try{await D.permissions.request(['full-access']);await perms()}catch(e){log('permission prompt: '+e.message)}}if(full){try{home=(await D.os.homedir()).replace(/\\/g,'/');dir=home+'/.voxa';if(plat==='darwin')st.cfg.localCmd='/opt/homebrew/bin/whisper-cli -m "$HOME/whisper/ggml-base.en.bin" -f "{file}" -nt -np';await D.fs.mkdir(dir,{recursive:true,mode:0o700});$('#dirLbl').textContent='Data folder: '+dir;await load();bindSettings();renderChips();renderRows();renderRecent()}catch(e){console.error(e)}}
  await startWatcher();startOverlay();showKey();setTray();status()}
 $('#permBtn').onclick=()=>D?.permissions?grant():toast('Install the desktop app first.');
-$('#manageBtn').onclick=()=>D?.permissions?D.permissions.manage().then(boot2).catch(e=>toast(e.message)):toast('Install the desktop app first.');
+$('#manageBtn').onclick=()=>D?.permissions?D.permissions.manage().then(perms).catch(e=>toast(e.message)):toast('Install the desktop app first.');
 $('#openDir').onclick=()=>full?D.shell.openPath(dir).catch(e=>toast(e.message)):toast('Needs desktop access.');
 $('#testPaste').onclick=()=>{if(!full)return toast('Needs desktop access.');toast('Click into another app — pasting in 3 seconds…');setTimeout(()=>paste('Hello from Voxa 👋'),3000)};
 
