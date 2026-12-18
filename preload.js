@@ -17,7 +17,9 @@ const desktop = {
   encrypt:key=>inv('key.encrypt',key),
   decrypt:value=>inv('key.decrypt',value),
   groq:(...args)=>inv('groq',...args),
-  recording: phase => ipc.send('recording', phase),
+  recording: (phase, enabled) => ipc.send('recording', phase, enabled),
+  pasteMac: text => inv('mac.paste', text),
+  notification: {show: ({body}) => inv('mac.notify', body)},
   fs: { readFile: (p, e) => inv('fs.readFile', p, e), writeFile: (p, d, e) => inv('fs.writeFile', p, d, e), stat: p => inv('fs.stat', p), mkdir: (p, o) => inv('fs.mkdir', p, o), rm: (p, o) => inv('fs.rm', p, o) },
   childProcess: {
     exec: (c, o) => inv('exec', c, o),
@@ -27,7 +29,9 @@ const desktop = {
   },
   os: { platform: () => inv('os.platform'), homedir: () => inv('os.homedir') },
   shell: { openPath: p => inv('shell.openPath', p) },
-  permissions: { state: async k => (k ? 'denied' : { 'full-access': 'granted' }), request: noop, manage: noop },
+  permissions: process.platform === 'darwin' ? {
+    state: () => inv('mac.access'), request: () => inv('mac.microphone'), manage: () => inv('mac.settings')
+  } : { state: async k => (k ? 'denied' : { 'full-access': 'granted' }), request: noop, manage: noop },
   window: { show: () => inv('win.show'), setOptions: noop },
   app: { dock: { setIcon: noop } },
   Menu: { setApplicationMenu: noop },
