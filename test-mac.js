@@ -4,7 +4,7 @@ const html = require('node:fs').readFileSync('index.html','utf8');
 new vm.Script(html.split('<script>')[1].split('</script>')[0]);
 let receive, timer, starts=0, stops=0, now=0;
 const context = {
-  watcher:null, phase:'idle', st:{cfg:{hands:true}},
+  log(){}, watcher:null, phase:'idle', st:{cfg:{hands:true}},
   refreshMacMics:async()=>{}, performance:{now:()=>now},
   setTimeout:fn=>timer=fn, clearTimeout:()=>timer=null,
   start(){starts++;context.phase='rec'}, stop(){stops++;context.phase='idle'},
