@@ -10,7 +10,7 @@
     "dist": "electron-builder --win nsis --x64",
     "build:key": "clang -O2 -framework ApplicationServices -framework Carbon hotkey.c -o hotkey",
     "start:mac": "npm run build:key && electron .",
-    "dist:mac": "npm run build:key && electron-builder --mac dir --arm64 --publish never && codesign --force --deep --sign - dist/mac-arm64/Voxa.app && codesign --verify --deep --strict dist/mac-arm64/Voxa.app",
+    "dist:mac": "bash build-mac.sh",
     "test": "node --check main.js && node --check preload.js && node test-mac.js"
   },
   "build": {
