@@ -340,7 +340,6 @@ function status(){const c=st.cfg;let ok=false,lbl='';
  else{ok=!!c.localCmd;lbl='Local Whisper'}
  engineOk=ok;$('#engDot').classList.toggle('on',ok);$('#engLbl').textContent=lbl;
  $('#keyLbl').textContent=watcher?(wReady?'Hold '+st.cfg.holdKeys.map(keyName).join(' + '):'Starting key listener…'):full&&isWin()?'Key listener not running':regKey?'Hotkey '+regKey.replace('CmdOrCtrl',isWin()?'Ctrl':'Cmd'):'';
- if(plat==='darwin'&&watcher&&!wReady)$('#keyLbl').textContent='Allow Voxa in Accessibility or Input Monitoring';
  banner()}
 function banner(){const b=$('#banner'),c=st.cfg;let h='';
  if(!D?.fs&&c.engine!=='builtin'){h=`<div class="banner"><p><b>Voxa lives on your desktop.</b> Install it as an app so it can listen from any program and paste where your cursor is. Until then you can try it here with Claude's built-in dictation.</p><button id="bInstall">Install as app</button><button id="bTry" style="background:none;color:inherit">Try it here</button></div>`}
@@ -614,9 +613,9 @@ function macWatcher(){
   owned=locked=false
  }
  function event(line){
-  if(line==='permission'){$('#keyLbl').textContent='Allow Voxa in Accessibility or Input Monitoring';return}
-  if(line==='ready'){wReady=true;status();return}
+  if(line==='ready'){wReady=true;status();log('Right Command listener ready');return}
   if(line==='down'){
+   log('Right Command down');
    if(locked){release();lastTap=-Infinity;return}
    if(phase!=='idle')return;
    const now=performance.now();
@@ -627,7 +626,7 @@ function macWatcher(){
     if(phase!=='idle')return;
     owned=true;start()
    },locked?0:180)
-  }else if(line==='up'&&!locked)release()
+  }else if(line==='up'){log('Right Command up');if(!locked)release()}
  }
  p.stdout.on('data',chunk=>{
   const lines=(buffer+chunk).split('\n');buffer=lines.pop();
