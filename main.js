@@ -64,3 +64,26 @@ ipcMain.handle('spawn', (e, cmd, args) => {
 });
 ipcMain.handle('proc.write', (_, id, d) => { const p = procs.get(id); if (p && p.stdin.writable) p.stdin.write(d); return true; });
 ipcMain.handle('proc.kill', (_, id) => { const p = procs.get(id); if (p) { try { p.kill(); } catch {} } return true; });
+
+if (process.platform === 'darwin') {
+  const { safeStorage } = require('electron');
+  ipcMain.handle('key.encrypt', (_, key) => safeStorage.encryptString(key).toString('base64'));
+  ipcMain.handle('key.decrypt', (_, encrypted) =>
+    safeStorage.decryptString(Buffer.from(encrypted, 'base64')));
+  ipcMain.handle('groq', async (_, key, audio, fields) => {
+    if (!/^[A-Za-z0-9_-]{20,}$/.test(key)) throw new Error('Check your Groq key');
+    const body = audio ? new FormData() : JSON.stringify(fields);
+    if (audio) {
+      for (const [name,value] of Object.entries(fields)) body.append(name,value);
+      body.append('file',new Blob([audio],{type:'audio/wav'}),'speech.wav');
+    }
+    const headers = { Authorization: 'Bearer ' + key };
+    if (!audio) headers['Content-Type'] = 'application/json';
+    const endpoint = audio ? 'audio/transcriptions' : 'chat/completions';
+    const response = await fetch('https://api.groq.com/openai/v1/' + endpoint, {
+      method:'POST', headers, body, redirect:'error', signal:AbortSignal.timeout(audio ? 60000 : 25000)
+    });
+    if (!response.ok) throw new Error('Groq request failed (' + response.status + ')');
+    return audio ? (await response.text()).trim() : (await response.json()).choices[0].message.content.trim();
+  });
+}
