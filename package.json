@@ -1,7 +1,7 @@
 {
   "name": "voxa",
   "productName": "Voxa",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Hold a key, speak, release. Clean text pastes at your cursor.",
   "main": "main.js",
   "author": "Voxa",
@@ -11,7 +11,7 @@
     "build:key": "clang -O2 -framework ApplicationServices -framework Carbon hotkey.c -o hotkey",
     "start:mac": "npm run build:key && electron .",
     "dist:mac": "bash build-mac.sh",
-    "test": "node --check main.js && node --check preload.js && node test-mac.js"
+    "test": "node --check main.js && node --check preload.js && node --check mac.js && node test-mac.js"
   },
   "build": {
     "appId": "app.voxa.dictation",
@@ -21,7 +21,9 @@
       "preload.js",
       "index.html",
       "tray.png",
-      "package.json"
+      "package.json",
+      "mac.js",
+      "indicator.html"
     ],
     "directories": {
       "buildResources": "build",
