@@ -2,7 +2,7 @@
 
 Open Voxa, choose Settings, and paste a [Groq API key](https://console.groq.com/keys) into the password field. Click outside it to save.
 
-1. In System Settings → Privacy & Security, allow Voxa under Accessibility for pasting. If Right Command is unavailable, enable Input Monitoring for Voxa and restart it.
+1. In System Settings → Privacy & Security, allow Voxa under Device Control and Data Access (Accessibility) for pasting. The listener checks the right Command modifier flag. See Settings → Diagnostics for press and release events.
 2. Hold **Right Command** until the menu bar shows REC. Allow Microphone access on first use. Release and try again after approving permissions.
 3. Dictate in a text field and release to paste. Allow Automation access to System Events when prompted. Use Left Command for shortcuts. Double-tap Right Command to lock recording and tap again to stop, or disable hands-free mode in Settings.
 
