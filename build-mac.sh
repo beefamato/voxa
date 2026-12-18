@@ -3,6 +3,8 @@ set -euo pipefail
 # Sign outside cloud-synced Documents folders that attach Finder metadata.
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
+clang -DTEST_MODIFIERS hotkey.c -framework ApplicationServices -o "$stage/test-modifiers"
+"$stage/test-modifiers"
 npm run build:key
 electron-builder --mac dir --arm64 --publish never --config.directories.output="$stage"
 app="$stage/mac-arm64/Voxa.app"
