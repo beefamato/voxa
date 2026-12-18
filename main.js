@@ -6,9 +6,6 @@ const procs = new Map(); let pid = 0;
 
 function show() { if (!win) return; win.show(); win.focus(); }
 app.on('activate', show);
-ipcMain.on('recording', (_, phase) => {
-  if (tray && process.platform === 'darwin') tray.setTitle(phase === 'rec' ? '● REC' : phase === 'busy' ? '…' : '');
-});
 app.on('second-instance', show);
 
 app.whenReady().then(() => {
@@ -29,7 +26,8 @@ app.whenReady().then(() => {
     { label: 'Open Voxa', click: show },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
-  tray.on('click', show);
+  if (process.platform === 'darwin') require('./mac')(win, tray);
+  else tray.on('click', show);
 });
 
 app.on('before-quit', () => { quitting = true; for (const p of procs.values()) { try { p.kill(); } catch {} } });
